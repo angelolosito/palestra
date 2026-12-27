@@ -1,0 +1,104 @@
+/* Regole di calcolo, senza interfaccia: si provano con "node test/logica.test.js". */
+(function(g){
+const D=g.D||require('./dati.js');
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const day=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c,12)};
+const add=(s,n)=>{const d=day(s);d.setDate(d.getDate()+n);return iso(d)};
+const diff=(a,b)=>Math.round((day(b)-day(a))/864e5);
+const dow=s=>(day(s).getDay()+6)%7; // 0 = lunedì
+const monday=s=>add(s,-dow(s));
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0;
+const blank=()=>({v:1,profile:null,targets:[],weights:[],measures:[],meals:[],water:{},favs:[],mensa:JSON.parse(JSON.stringify(D.M)),log:[],next:'A',active:null,exCfg:{},skips:[],deload:0,lastDeload:0,lastBackup:null,created:null});
+
+function target(p){
+ const bmr=10*p.kg+6.25*p.cm-5*p.age+(p.sex==='F'?-161:5),tdee=bmr*p.activity,def=p.goal<p.kg?p.rate*7700/7:0;
+ const kcal=Math.round((tdee-def)/100)*100,protein_g=Math.round(p.goal*1.8/10)*10;
+ const lose=p.kg-p.goal,weeks=lose>0?Math.ceil(lose/p.rate):0;let block=null;
+ if(p.age<18)block='L’app calcola target solo per adulti. Per un minorenne serve un professionista.';
+ else if(p.goal/Math.pow(p.cm/100,2)<18.5)block='Il peso obiettivo è sotto la fascia considerata sana. Scegline uno più alto o parlane con un medico.';
+ else if(kcal<(p.sex==='F'?1200:1500))block='Il calcolo scende sotto la soglia di sicurezza. Scegli un ritmo più lento o parlane con un medico.';
+ return{bmr:Math.round(bmr),tdee:Math.round(tdee),def:Math.round(def),kcal,protein_g,weeks,block};
+}
+const curTarget=(s,d)=>{const t=s.targets.filter(x=>x.date<=d);return t[t.length-1]||s.targets[0]||null};
+const avg7=(w,d)=>mean(w.filter(x=>x.date<=d&&x.date>add(d,-7)).map(x=>x.kg));
+const eaten=(s,d)=>s.meals.filter(m=>m.date===d&&(m.status==='eaten'||m.status==='modified'));
+const sum=(a,k)=>a.reduce((t,m)=>t+(+m[k]||0),0);
+
+/* ---- allenamento ---- */
+const plan=(s,l)=>(s.profile&&s.profile.legs?D.PG:D.P)[l];
+const learning=s=>s.log.length<6;
+const nSets=s=>learning(s)||s.deload>0?2:3;
+const after=l=>({A:'B',B:'C',C:'A'})[l];
+const inc=(s,id)=>(s.exCfg[id]&&s.exCfg[id].inc)||(D.X[id]?D.X[id].inc:2.5);
+const rest=(s,id)=>(s.exCfg[id]&&s.exCfg[id].rest)||(D.X[id]?D.X[id].rest:90);
+const history=(s,id,all)=>s.log.filter(l=>all||!l.deload).map(l=>{const e=l.ex.find(e=>e.id===id&&e.sets.length);return e&&{date:l.date,...e}}).filter(Boolean).reverse();
+const down=(kg,f,i)=>Math.max(i,Math.floor(kg*f/i+1e-9)*i);
+function suggest(s,id,today){
+ const x=D.X[id]||{r:[8,12],k:'peso'},h=history(s,id),i=inc(s,id);
+ if(!h.length)return{kg:null,reps:x.r[0],why:x.k==='peso'?'Prima volta: scegli un peso con cui a fine serie ne faresti ancora 4 o 5.':'Prima volta: fermati quando la tecnica peggiora.'};
+ const l=h[0],kg=l.sets[l.sets.length-1].kg,lo=Math.min(...l.sets.map(z=>z.reps)),full=l.sets.length>=(l.n||2);
+ if(x.k!=='peso')return{kg:null,reps:Math.min(x.r[1],lo+(full&&!l.pain?(x.k==='secondi'?5:1):0)),why:l.pain?'L’ultima volta hai segnalato fastidio: non aumentare.':'Un po’ più dell’ultima volta, fino a '+x.r[1]+(x.k==='secondi'?' secondi.':' ripetizioni.')};
+ const R=(k,reps,why)=>({kg:Math.round(k*100)/100,reps,why});
+ if(l.pain)return R(down(kg,.8,i),x.r[0],'L’ultima volta hai segnalato fastidio: 20% in meno. Se torna, cambia esercizio.');
+ if(s.deload>0)return R(down(kg,.8,i),x.r[0],'Settimana leggera: 20% in meno e 2 serie.');
+ const lastAny=s.log.length?s.log[s.log.length-1].date:l.date;
+ if(diff(lastAny,today)>=10)return R(down(kg,.9,i),x.r[0],'Rientro dopo una pausa: 10% in meno.');
+ const bad=e=>e.sets.some(z=>z.reps<x.r[0]);
+ if(bad(l)&&h[1]&&bad(h[1])&&h[1].sets[h[1].sets.length-1].kg<=kg)return R(down(kg,.9,i),x.r[0],'Due volte sotto '+x.r[0]+' ripetizioni: 10% in meno e si riparte.');
+ if(full&&l.sets.every(z=>z.reps>=x.r[1]&&z.rpe<=(learning(s)?6:8)))return R(kg+i,x.r[0],'Tutte le serie a '+x.r[1]+' con margine: +'+String(i).replace('.',',')+' kg.');
+ return R(kg,Math.max(x.r[0],Math.min(x.r[1],lo+(bad(l)?0:1))),learning(s)?'Prime 6 sedute: si impara la tecnica. Il peso sale solo se a fine serie ne faresti ancora almeno 4.':'Stesso peso: prova ad arrivare a '+x.r[1]+' ripetizioni in tutte le serie.');
+}
+/* Giorni di allenamento della settimana: fatti + ancora da fare (in totale 3). */
+function trainingDays(s,today,off){
+ if(!s.profile)return[];
+ const m=add(monday(today),7*(off||0)),week=[...Array(7)].map((_,i)=>add(m,i)),pref=s.profile.days,start=s.profile.start||today;
+ const done=[...new Set(s.log.map(l=>l.date).filter(d=>week.includes(d)))];
+ let need=Math.max(0,3-done.length);
+ const free=week.filter(d=>d>=today&&d>=start&&!done.includes(d)&&!s.skips.includes(d));
+ const pick=free.filter(d=>pref.includes(dow(d))).slice(0,need);need-=pick.length;
+ while(need>0){const rest=free.filter(d=>!pick.includes(d));if(!rest.length)break;
+  const busy=[...done,...pick],far=rest.find(d=>!busy.some(b=>Math.abs(diff(b,d))<2));
+  // non recupera sedute a tutti i costi: niente giorni attaccati aggiunti da sola
+  if(!far)break;pick.push(far);need--}
+ return[...done,...pick].sort();
+}
+
+/* ---- scambio con Cucina ---- */
+const SLOT=['colazione','pranzo','cena','spuntino'],ORI=['dieta','mensa','manuale','fuori'],ST=['planned','eaten','skipped','modified'];
+const num=(v,max)=>typeof v==='number'&&isFinite(v)&&v>=0&&v<=max;
+function okMeal(m){return !!m&&typeof m==='object'&&typeof m.meal_id==='string'&&m.meal_id.length>0&&m.meal_id.length<200&&/^\d{4}-\d\d-\d\d$/.test(m.date)&&!isNaN(day(m.date))&&SLOT.includes(m.slot)&&ST.includes(m.status)&&num(m.kcal,6000)&&num(m.protein_g,500)}
+const clean=m=>({schema_version:'1.0',meal_id:m.meal_id,date:m.date,slot:m.slot,origin:ORI.includes(m.origin)?m.origin:'dieta',title:String(m.title||'Pasto').slice(0,200),status:m.status,kcal:m.kcal,protein_g:m.protein_g,carbs_g:num(m.carbs_g,1000)?m.carbs_g:null,fat_g:num(m.fat_g,500)?m.fat_g:null,estimated:m.estimated!==false,source:['dieta','mensa','manuale','barcode'].includes(m.source)?m.source:(m.origin==='mensa'?'mensa':'dieta'),recipe_ref:m.recipe_ref?String(m.recipe_ref).slice(0,200):null});
+/* Stesso meal_id = stesso pasto: importare due volte non duplica. La conferma fatta qui non viene cancellata da un "pianificato". */
+function mergeMeals(s,data,channel){
+ const list=Array.isArray(data)?data:data&&Array.isArray(data.meals)?data.meals:data&&data.meal_id?[data]:null,out={added:0,updated:0,same:0,bad:0};
+ if(!list)return null;
+ if(data.schema_version&&String(data.schema_version).split('.')[0]!=='1')return null;
+ const good=[];
+ for(const r of list){if(!okMeal(r)){out.bad++;continue}
+  const m=clean(r),sig=JSON.stringify(m),o=s.meals.find(x=>x.meal_id===m.meal_id);good.push(m);
+  if(!o){s.meals.push({...m,sig});out.added++}
+  else if(o.sig===sig||!o.sig)out.same++;
+  else if(o.local&&m.status==='planned'){o.sig=sig;out.same++}
+  else{Object.keys(o).forEach(k=>delete o[k]);Object.assign(o,m,{sig});out.updated++}}
+ if(channel&&good.length&&!out.bad){const ds=good.map(m=>m.date).sort(),ids=new Set(good.map(m=>m.meal_id));
+  s.meals=s.meals.filter(m=>!(m.sig&&!m.local&&m.status==='planned'&&!ids.has(m.meal_id)&&m.date>=ds[0]&&m.date<=ds[ds.length-1]))}
+ return out;
+}
+function exchange(s,today){
+ if(!s.profile)return null;const t=curTarget(s,today);if(!t)return null;
+ const strip=m=>{const{sig,local,...r}=m;return r};
+ return{schema_version:'1.0',week_start:monday(today),daily_targets:{kcal:t.kcal,protein_g:t.protein_g},training_days:trainingDays(s,today,0),next_week_training_days:trainingDays(s,today,1),training_day_adjustment_kcal:0,allergies:s.profile.allergies||'',notes:'Stesso target tutti i giorni.',meals:s.meals.filter(m=>m.date>=add(today,-14)&&(!m.sig||m.local)).map(strip)};
+}
+function okState(o){return !!o&&o.v===1&&['targets','weights','measures','meals','log','mensa','favs','skips'].every(k=>Array.isArray(o[k]))&&o.water&&typeof o.water==='object'&&o.exCfg&&typeof o.exCfg==='object'&&'ABC'.includes(o.next)&&o.next.length===1&&o.weights.every(w=>typeof w.kg==='number'&&/^\d{4}-\d\d-\d\d$/.test(w.date))&&o.meals.every(okMeal)&&o.log.every(l=>Array.isArray(l.ex)&&l.ex.every(e=>Array.isArray(e.sets)))}
+const cell=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);if(/^[=+\-@]/.test(v)&&isNaN(v.replace(',','.')))v="'"+v;return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const csv=(h,r)=>'\ufeff'+[h,...r].map(x=>x.map(cell).join(';')).join('\r\n')+'\r\n';
+function tables(s){const MK=['vita','petto','fianchi','braccio_dx','braccio_sx','coscia_dx','coscia_sx','collo'];return{
+ peso:csv(['data','kg','media_7_giorni'],s.weights.map(w=>[w.date,w.kg,Math.round(avg7(s.weights,w.date)*100)/100])),
+ misure:csv(['data',...MK],s.measures.map(m=>[m.date,...MK.map(k=>m[k])])),
+ pasti:csv(['data','momento','pasto','stato','kcal','proteine_g','carboidrati_g','grassi_g','stima','origine','id'],[...s.meals].sort(byDate).map(m=>[m.date,m.slot,m.title,m.status,m.kcal,m.protein_g,m.carbs_g,m.fat_g,m.estimated?'si':'no',m.origin,m.meal_id])),
+ allenamenti:csv(['data','seduta','esercizio','serie','kg','ripetizioni_o_secondi','rpe','fastidio','nota'],s.log.flatMap(l=>l.ex.flatMap(e=>e.sets.map((z,i)=>[l.date,l.plan,e.name,i+1,z.kg,z.reps,z.rpe,e.pain?'si':'no',e.note||'']))))}}
+g.L={iso,day,add,diff,dow,monday,mean,byDate,blank,target,curTarget,avg7,eaten,sum,plan,learning,nSets,after,inc,rest,history,suggest,trainingDays,mergeMeals,exchange,okState,tables,SLOT};
+if(typeof module!=='undefined')module.exports=g.L;
+})(globalThis);

@@ -1,0 +1,7 @@
+# Mai dati personali nel repository
+*backup*.json
+scambio-*.json
+*.csv
+foto/
+prova.html
+__pycache__/

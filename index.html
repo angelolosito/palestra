@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Palestra</title>
+<meta name="description" content="Allenamento, pasti e misure, salvati solo sul telefono.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14242E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app" tabindex="-1"></main>
+<div id="timer" hidden></div>
+<nav id="nav" aria-label="Sezioni"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script src="dati.js"></script>
+<script src="logica.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
