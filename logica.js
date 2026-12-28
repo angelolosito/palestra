@@ -76,6 +76,38 @@ function suggest(s,id,today){
  if(full&&l.sets.every(z=>z.reps>=x.r[1]&&z.rpe<=(learning(s)?6:8)))return R(kg+i,x.r[0],'Tutte le serie a '+x.r[1]+' con margine: +'+String(i).replace('.',',')+' kg.');
  return R(kg,Math.max(x.r[0],Math.min(x.r[1],lo+(bad(l)?0:1))),learning(s)?'Prime 6 sedute: si impara la tecnica. Il peso sale solo se a fine serie ne faresti ancora almeno 4.':'Stesso peso: prova ad arrivare a '+x.r[1]+' ripetizioni in tutte le serie.');
 }
+/* Verdetto a fine esercizio: usa le stesse regole che propongono il peso la volta dopo. */
+function verdict(s,sess,id){
+ const e=sess.ex.find(q=>q.id===id);if(!e||!e.sets.length)return null;const x=D.X[id],z=e.sets[e.sets.length-1];
+ if(sess.deload)return{dir:'resta',kg:z.kg,why:'È la settimana leggera: i pesi normali tornano alla fine.'};
+ const n=suggest({...s,log:[...s.log.filter(l=>l.id!==sess.id),{...sess,ex:sess.ex.filter(q=>q.sets.length)}]},id,sess.date);
+ if(x.k!=='peso'){const lo=Math.min(...e.sets.map(q=>q.reps));return{dir:e.pain?'diminuisci':n.reps>lo?'aumenta':'resta',kg:null,reps:n.reps,why:e.pain?'Hai segnalato fastidio: fanne meno o cambia esercizio.':n.why}}
+ return{dir:n.kg>z.kg?'aumenta':n.kg<z.kg?'diminuisci':'resta',kg:n.kg,why:n.why};
+}
+/* Consiglio immediato per la serie successiva, dentro la stessa seduta. */
+function setHint(s,e){
+ const x=D.X[e.id],z=e.sets[e.sets.length-1];if(!z||e.pain)return e.pain?'Hai segnalato fastidio: non aumentare. Se è dolore, fermati.':'';
+ const u=x.k==='secondi'?' secondi':' ripetizioni';
+ if(z.reps<x.r[0])return x.k==='peso'?'Troppo pesante: per la prossima serie togli '+String(inc(s,e.id)).replace('.',',')+' kg.':'Sotto '+x.r[0]+u+': recupera un po’ di più.';
+ if(z.rpe>=10)return 'Sei arrivato al limite: tieni questo peso e fermati una ripetizione prima.'.replace('questo peso',x.k==='peso'?'questo peso':'lo stesso ritmo');
+ if(learning(s))return z.rpe<=7?'Sforzo giusto per imparare la tecnica.':'Per le prime sedute è un po’ troppo: meglio finire con 3 o 4 ripetizioni ancora possibili.';
+ if(x.k==='peso'&&z.reps>=x.r[1]&&z.rpe<=6)return 'Leggero: se la tecnica è pulita, puoi aggiungere '+String(inc(s,e.id)).replace('.',',')+' kg già ora.';
+ return 'Sforzo giusto: continua così.';
+}
+/* Riassunto da mandare a Claude: solo i dati utili, senza nome. */
+function report(s,d,q){
+ const p=s.profile,t=curTarget(s,d),n1=v=>v==null?'nessun dato':String(Math.round(v*10)/10).replace('.',','),b=[];
+ const days=[...Array(14)].map((_,i)=>add(d,-1-i)).map(x=>eaten(s,x)).filter(e=>e.length),av=k=>days.length?Math.round(mean(days.map(e=>sum(e,k)))):null;
+ b.push('Fammi da allenatore e nutrizionista. Analizza questi dati della mia app Palestra. Dimmi: 1) cosa sta andando bene, 2) per ogni esercizio se aumentare, restare o diminuire, e perché, 3) se calorie e proteine vanno bene, 4) una sola cosa da cambiare questa settimana. Usa parole semplici. Se i dati non bastano, dimmelo. Con dolore non farmi aumentare i carichi e mandami da un medico.');
+ if(q)b.push('La mia domanda: '+q);
+ b.push('DATI AL '+d,`Età ${p.age}, altezza ${p.cm} cm, partenza ${n1(p.kg)} kg, obiettivo ${n1(p.goal)} kg, ritmo ${n1(p.rate*10)==='2,5'?'0,25':String(p.rate).replace('.',',')} kg a settimana.`,`Esercizi per le gambe: ${p.legs?'attivi':'in pausa per un dolore da controllare'}. Allergie: ${p.allergies||'nessuna indicata'}.`,`Target: ${t.kcal} kcal e ${t.protein_g} g di proteine.`,
+ `Peso, media 7 giorni: ora ${n1(avg7(s.weights,d))}, 7 giorni fa ${n1(avg7(s.weights,add(d,-7)))}, 21 giorni fa ${n1(avg7(s.weights,add(d,-21)))}.`,
+ `Pasti, ultimi 14 giorni: ${days.length} giorni registrati${days.length?`, media ${av('kcal')} kcal e ${av('protein_g')} g di proteine`:''}.`);
+ const m=s.measures;if(m.length){const f=o=>Object.entries(o).filter(([k])=>k!=='date').map(([k,v])=>k.replace('_',' ')+' '+n1(v)).join(', ');b.push('Misure in cm, '+m[m.length-1].date+': '+f(m[m.length-1])+(m.length>1?'. All’inizio, '+m[0].date+': '+f(m[0]):'')+'.')}
+ b.push(s.log.length?`ALLENAMENTI (${s.log.length} in totale, ultimi ${Math.min(6,s.log.length)}; "ancora" = ripetizioni che avrei potuto fare ancora)`:'ALLENAMENTI: nessuno ancora.');
+ s.log.slice(-6).forEach(l=>b.push(`${l.date}, seduta ${l.plan}${l.deload?', leggera':''}`+l.ex.map(e=>`\n- ${e.name}: ${e.sets.map(z=>`${z.kg!=null?String(z.kg).replace('.',',')+' kg x ':''}${z.reps}${(D.X[e.id]||{}).k==='secondi'?' s':''} (ancora ${z.rpe<=6?'4+':10-z.rpe})`).join('; ')}${e.pain?'. FASTIDIO':''}${e.note?'. Nota: '+e.note:''}`).join('')));
+ return b.join('\n\n');
+}
 /* Giorni di allenamento della settimana: fatti + ancora da fare (in totale 3). */
 function trainingDays(s,today,off){
  if(!s.profile)return[];
@@ -125,6 +157,6 @@ function tables(s){const MK=['vita','petto','fianchi','braccio_dx','braccio_sx',
  misure:csv(['data',...MK],s.measures.map(m=>[m.date,...MK.map(k=>m[k])])),
  pasti:csv(['data','momento','pasto','stato','kcal','proteine_g','carboidrati_g','grassi_g','stima','origine','id'],[...s.meals].sort(byDate).map(m=>[m.date,m.slot,m.title,m.status,m.kcal,m.protein_g,m.carbs_g,m.fat_g,m.estimated?'si':'no',m.origin,m.meal_id])),
  allenamenti:csv(['data','seduta','esercizio','serie','kg','ripetizioni_o_secondi','rpe','fastidio','nota'],s.log.flatMap(l=>l.ex.flatMap(e=>e.sets.map((z,i)=>[l.date,l.plan,e.name,i+1,z.kg,z.reps,z.rpe,e.pain?'si':'no',e.note||'']))))}}
-g.L={check,iso,day,add,diff,dow,monday,mean,byDate,blank,target,curTarget,avg7,eaten,sum,plan,learning,nSets,after,inc,rest,history,suggest,trainingDays,mergeMeals,exchange,okState,tables,SLOT};
+g.L={check,verdict,setHint,report,iso,day,add,diff,dow,monday,mean,byDate,blank,target,curTarget,avg7,eaten,sum,plan,learning,nSets,after,inc,rest,history,suggest,trainingDays,mergeMeals,exchange,okState,tables,SLOT};
 if(typeof module!=='undefined')module.exports=g.L;
 })(globalThis);

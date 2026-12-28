@@ -46,17 +46,17 @@ try:
   g.fill('#k','20');g.fill('#r','12');tap('[data-a=set][data-n="4"]');ok('4a. timer parte da solo',g.locator('#timer').is_visible() and '1:30' in g.inner_text('#timer'));shot('6',False)
   g.reload();ok('seduta ripresa dopo chiusura',len(st()['active']['ex'][0]['sets'])==1);tap('[data-a=tab][data-t=palestra]')
   g.clock.run_for(91000);ok('timer finisce',not g.locator('#timer').is_visible());tap('[data-a=rmset]')
-  session(20,None);tap('[data-a=finish]');ok('4b. seduta salvata',len(st()['log'])==1 and st()['next']=='B');shot('7',False);tap('[data-a=close]')
+  session(20,None);ok('verdetto visibile','Aumenta' in g.inner_text('#app') or 'Resta' in g.inner_text('#app'));shot('v1');tap('[data-a=finish]');ok('4b. seduta salvata',len(st()['log'])==1 and st()['next']=='B');shot('7',False);tap('[data-a=close]')
   # sei sedute, poi progressione
   for i in range(1,6):
     g.clock.set_system_time(datetime.datetime(2027,1,11+2*i,14,0));g.reload();tap('[data-a=start]');session(20,None);tap('[data-a=finish]');tap('[data-a=close]')
   ok('sei sedute',len(st()['log'])==6);g.clock.set_system_time(datetime.datetime(2027,1,23,14,0));g.reload();tap('[data-a=start]')
-  ok('4c. carico proposto +2,5 e 3 serie',g.input_value('#k')=='25' and st()['active']['ex'][0]['n']==3);tap('[data-a=abort]');tap('[data-a=doabort]')
+  ok('4c. carico proposto in aumento e 3 serie',g.input_value('#k')=='30' and st()['active']['ex'][0]['n']==3);tap('[data-a=abort]');tap('[data-a=doabort]')
   for i,k in enumerate([84.9,84.6,85.3,84.4,84.2,84.7,84]):
     g.evaluate("([d,k])=>{S.weights.push({date:d,kg:k});S.weights.sort(L.byDate);save()}",[f'2027-01-{12+i}',k])
   for t in('oggi','cibo','palestra','corpo','altro'):
     tap(f'[data-a=tab][data-t={t}]');ok('niente scorrimento laterale '+t,g.evaluate('document.documentElement.scrollWidth')<=360);shot('t-'+t)
-  tap('[data-a=tab][data-t=corpo]');tap('[data-a=measure]');g.fill('[name=vita]','90,5');tap('dialog .main');ok('misure',st()['measures'][0]['vita']==90.5)
+  tap('[data-a=tab][data-t=palestra]');tap('[data-a=coach]');ok('riassunto per Claude','ALLENAMENTI (6' in g.locator('dialog').inner_text() or 'ALLENAMENTI (6' in g.locator('dialog').text_content());shot('v2',False);tap('[data-a=close]');tap('[data-a=tab][data-t=corpo]');tap('[data-a=measure]');g.fill('[name=vita]','90,5');tap('dialog .main');ok('misure',st()['measures'][0]['vita']==90.5)
   tap('[data-a=tab][data-t=altro]')
   with g.expect_download() as d:tap('[data-a=backup]')
   bk=open(d.value.path(),'rb').read();ok('6. backup leggibile',len(json.loads(bk)['log'])==6)

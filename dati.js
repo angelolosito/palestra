@@ -36,8 +36,8 @@ hip_bridge:{n:'Ponte per i glutei',mu:'Glutei, dietro delle cosce',r:[10,15],res
 goblet_box:{n:'Alzata dalla panca con manubrio',mu:'Cosce, glutei',r:[8,12],rest:120,inc:2,leg:1,k:'peso',how:['In piedi davanti a una panca, manubrio al petto.','Siediti piano sulla panca.','Alzati spingendo con tutto il piede.','Se hai dolore, fermati.'],err:'Lasciarsi cadere; ginocchia verso l’interno.',alt:['leg_press','hip_bridge']},
 calf:{n:'Calf da seduto',mu:'Polpacci',r:[10,15],rest:60,inc:5,leg:1,k:'peso',how:['Punte sul rialzo, cuscino sulle cosce.','Alza i talloni più che puoi.','Fermati un secondo.','Scendi piano.'],err:'Rimbalzare in basso.',alt:['leg_curl']}
 };
-const P={A:['chest_press','lat_machine','shoulder_press','pulley','curl','deadbug'],B:['row_petto','panca_incl','lat_neutra','alzate','pushdown','plank'],C:['pectoral','lat_machine','row_petto','facepull','curl_cavi','pallof']};
-const PG={A:['leg_press','chest_press','lat_machine','leg_curl','shoulder_press','pulley','deadbug'],B:['hip_bridge','row_petto','panca_incl','lat_neutra','calf','alzate','plank'],C:['goblet_box','pectoral','lat_machine','leg_curl','row_petto','facepull','pallof']};
+const P={A:['chest_press','lat_machine','shoulder_press','pulley','curl','deadbug'],B:['row_petto','panca_incl','lat_neutra','alzate','pushdown','plank'],C:['chest_press','row_petto','pectoral','facepull','curl_cavi','pallof']};
+const PG={A:['leg_press','chest_press','lat_machine','leg_curl','shoulder_press','pulley','deadbug'],B:['hip_bridge','row_petto','panca_incl','lat_neutra','calf','alzate','plank'],C:['goblet_box','chest_press','row_petto','leg_curl','pectoral','facepull','pallof']};
 const M=[{t:'Primo, secondo e contorno',kcal:950,protein_g:45},{t:'Primo e contorno',kcal:600,protein_g:18},{t:'Secondo, contorno e pane',kcal:550,protein_g:38},{t:'Insalatona o piatto unico',kcal:500,protein_g:30}];
 g.D={F,X,P,PG,M};if(typeof module!=='undefined')module.exports=g.D;
 })(globalThis);

@@ -21,6 +21,11 @@ t('dati sbagliati rifiutati',()=>{const s=S();a.equal(L.mergeMeals(s,[{...M,kcal
 t('csv',()=>{const s=S();s.weights=[{date:'2027-01-01',kg:85.5}];a(L.tables(s).peso.includes('2027-01-01;85,5;85,5'))});
 console.log(n+' prove superate');
 
+t('verdetto e consiglio',()=>{const s=S();many(s,'2027-01-04');const v=(r,rpe,o)=>L.verdict(s,ses('2027-01-06','chest_press',set(20,r,rpe),o),'chest_press');
+ a.equal(v(12,8).dir,'aumenta');a.equal(v(12,8).kg,22.5);a.equal(v(10,9).dir,'resta');a.equal(v(12,8,{pain:true}).dir,'diminuisci');
+ s.log.push(ses('2027-01-05','chest_press',set(20,6,10)));a.equal(v(6,10).dir,'diminuisci');
+ const h=(r,rpe)=>L.setHint(s,{id:'chest_press',sets:[{kg:20,reps:r,rpe}]});a(h(6,10).includes('togli'));a(h(12,6).includes('aggiungere'));a(h(10,8).includes('giusto'))});
+t('riassunto per Claude',()=>{const s=S();s.weights=[{date:'2027-01-06',kg:85}];s.log.push(ses('2027-01-06','chest_press',set(22.5,12,8)));const r=L.report(s,'2027-01-06','ciao?');a(r.includes('22,5 kg x 12 (ancora 2)'));a(r.includes('ciao?'));a(!/undefined|NaN|null/.test(r))});
 /* controllo dei progressi */
 {const D0='2027-02-28',mk=(from,perDay,o={})=>{const s=S();s.targets=[{date:'2027-01-25',kcal:2400,protein_g:140}];for(let i=35;i>=0;i--)s.weights.push({date:L.add(D0,-i),kg:from-perDay*(35-i)});
  for(let i=1;i<=14;i++)for(const [z,k] of [['colazione',500],['pranzo',900],['cena',o.k||950]])s.meals.push({meal_id:i+z,date:L.add(D0,-i),slot:z,status:'eaten',kcal:k,protein_g:40});return s};
