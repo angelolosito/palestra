@@ -26,6 +26,32 @@ const avg7=(w,d)=>mean(w.filter(x=>x.date<=d&&x.date>add(d,-7)).map(x=>x.kg));
 const eaten=(s,d)=>s.meals.filter(m=>m.date===d&&(m.status==='eaten'||m.status==='modified'));
 const sum=(a,k)=>a.reduce((t,m)=>t+(+m[k]||0),0);
 
+/* ---- controllo dei progressi ----
+ Confronta la media del peso di oggi con quella di 21 giorni prima. Propone al massimo 150 kcal per volta, mai da sola:
+ decide la persona. Senza abbastanza pesate o pasti registrati non tocca niente. */
+function check(s,d){
+ const p=s.profile,t=curTarget(s,d);if(!p||!t)return null;
+ const n=x=>s.weights.filter(w=>w.date<=x&&w.date>add(x,-7)).length,old=add(d,-21),since=diff(t.date,d),start=s.weights.length?s.weights[0].date:d;
+ const days=[...Array(14)].map((_,i)=>add(d,-1-i)).map(x=>eaten(s,x)).filter(e=>e.length>=3&&sum(e,'kcal')>=1200),avgK=mean(days.map(e=>sum(e,'kcal')));
+ const done=s.log.filter(l=>l.date>old&&l.date<=d).length,base={sedute:done,pesate:n(d),giorni:days.length,dal:old};
+ const a=avg7(s.weights,d),b=avg7(s.weights,old),lose=p.goal<p.kg;
+ // sicurezza: calo troppo veloce, si guarda già dopo 14 giorni
+ const b14=avg7(s.weights,add(d,-14)),fast=n(d)>=3&&n(add(d,-14))>=3&&since>=14?(b14-a)/2:null;
+ const floor=Math.max(p.sex==='F'?1200:1500,Math.ceil(target(p).bmr/50)*50),R=(tipo,titolo,testo,kcal)=>({...base,tipo,titolo,testo,kcal:kcal||null,perSett:b!=null&&a!=null?Math.round((b-a)/3*100)/100:null});
+ if(fast!=null&&fast>Math.max(.75,a*.01))return R('veloce','Stai calando troppo in fretta',`Circa ${String(Math.round(fast*10)/10).replace('.',',')} kg a settimana. Così rischi di perdere muscolo: meglio mangiare un po’ di più.`,t.kcal+150);
+ if(diff(start,d)<21||since<21||n(d)<4||n(old)<3){const m=Math.max(0,21-Math.min(since,diff(start,d)));return R('attesa','Sto raccogliendo dati',m>0?`Mancano circa ${m} giorni al primo controllo. Pesati almeno 4 mattine a settimana.`:'Servono almeno 4 pesate a settimana per capire l’andamento.')}
+ const rate=(b-a)/3;
+ if(lose&&a<=p.goal)return R('arrivo','Hai raggiunto il peso obiettivo','Ora si passa piano al mantenimento: un po’ di calorie in più, poi si ricontrolla.',t.kcal+150);
+ if(!lose)return rate>.25?R('giu','Il peso sta scendendo','Il tuo obiettivo è mantenerlo.',t.kcal+150):rate<-.25&&t.kcal-150>=floor?R('su','Il peso sta salendo','Il tuo obiettivo è mantenerlo.',t.kcal-150):R('bene','Peso stabile','Non cambiare niente.');
+ if(rate>=p.rate*.5)return R('bene','Stai andando bene','Il peso scende al ritmo giusto. Non cambiare niente.');
+ const v=s.measures.filter(m=>m.vita),v1=v[v.length-1],v0=v.filter(m=>v1&&diff(m.date,v1.date)>=20).pop();
+ if(v0&&diff(v1.date,d)<=28&&v0.vita-v1.vita>=1)return R('bene','Il peso è fermo, ma la vita cala',`${String(Math.round((v0.vita-v1.vita)*10)/10).replace('.',',')} cm in meno: può voler dire meno grasso e più muscolo. Non tagliare le calorie.`);
+ if(days.length<9)return R('dati','Peso quasi fermo: prima registra i pasti',`Negli ultimi 14 giorni ne hai registrati bene ${days.length}. Senza quei dati non posso sapere se le calorie sono sbagliate. Arriva ad almeno 9.`);
+ if(avgK>t.kcal+150)return R('pasti','Peso quasi fermo: mangi più del target',`In media ${Math.round(avgK/10)*10} kcal al giorno, contro ${t.kcal}. Prima torna al target: non serve abbassarlo.`);
+ if(t.kcal-150<floor)return R('limite','Peso quasi fermo, ma sei già al minimo prudente','Non scendo oltre. Muoviti un po’ di più o parlane con un dietista.');
+ return R('fermo','Peso quasi fermo da 3 settimane','Hai seguito il target e il peso non scende abbastanza: piccola correzione, tolta soprattutto dal pane.',t.kcal-150);
+}
+
 /* ---- allenamento ---- */
 const plan=(s,l)=>(s.profile&&s.profile.legs?D.PG:D.P)[l];
 const learning=s=>s.log.length<6;
@@ -99,6 +125,6 @@ function tables(s){const MK=['vita','petto','fianchi','braccio_dx','braccio_sx',
  misure:csv(['data',...MK],s.measures.map(m=>[m.date,...MK.map(k=>m[k])])),
  pasti:csv(['data','momento','pasto','stato','kcal','proteine_g','carboidrati_g','grassi_g','stima','origine','id'],[...s.meals].sort(byDate).map(m=>[m.date,m.slot,m.title,m.status,m.kcal,m.protein_g,m.carbs_g,m.fat_g,m.estimated?'si':'no',m.origin,m.meal_id])),
  allenamenti:csv(['data','seduta','esercizio','serie','kg','ripetizioni_o_secondi','rpe','fastidio','nota'],s.log.flatMap(l=>l.ex.flatMap(e=>e.sets.map((z,i)=>[l.date,l.plan,e.name,i+1,z.kg,z.reps,z.rpe,e.pain?'si':'no',e.note||'']))))}}
-g.L={iso,day,add,diff,dow,monday,mean,byDate,blank,target,curTarget,avg7,eaten,sum,plan,learning,nSets,after,inc,rest,history,suggest,trainingDays,mergeMeals,exchange,okState,tables,SLOT};
+g.L={check,iso,day,add,diff,dow,monday,mean,byDate,blank,target,curTarget,avg7,eaten,sum,plan,learning,nSets,after,inc,rest,history,suggest,trainingDays,mergeMeals,exchange,okState,tables,SLOT};
 if(typeof module!=='undefined')module.exports=g.L;
 })(globalThis);

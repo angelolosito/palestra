@@ -20,3 +20,16 @@ t('menu cambiato',()=>{const s=S();L.mergeMeals(s,[M],1);L.mergeMeals(s,[{...M,m
 t('dati sbagliati rifiutati',()=>{const s=S();a.equal(L.mergeMeals(s,[{...M,kcal:'x'}]).bad,1);a.equal(L.mergeMeals(s,{foo:1}),null);a.equal(L.mergeMeals(s,{schema_version:'2.0',meals:[M]}),null);a(!L.okState({v:1}));a(L.okState(JSON.parse(JSON.stringify(S()))))});
 t('csv',()=>{const s=S();s.weights=[{date:'2027-01-01',kg:85.5}];a(L.tables(s).peso.includes('2027-01-01;85,5;85,5'))});
 console.log(n+' prove superate');
+
+/* controllo dei progressi */
+{const D0='2027-02-28',mk=(from,perDay,o={})=>{const s=S();s.targets=[{date:'2027-01-25',kcal:2400,protein_g:140}];for(let i=35;i>=0;i--)s.weights.push({date:L.add(D0,-i),kg:from-perDay*(35-i)});
+ for(let i=1;i<=14;i++)for(const [z,k] of [['colazione',500],['pranzo',900],['cena',o.k||950]])s.meals.push({meal_id:i+z,date:L.add(D0,-i),slot:z,status:'eaten',kcal:k,protein_g:40});return s};
+t('controllo: ritmo giusto, niente cambi',()=>{const r=L.check(mk(85,.25/7),D0);a.equal(r.tipo,'bene');a(!r.kcal)});
+t('controllo: fermo e costante, -150',()=>{const r=L.check(mk(85,0),D0);a.equal(r.tipo,'fermo');a.equal(r.kcal,2250)});
+t('controllo: fermo ma mangia di più',()=>{const r=L.check(mk(85,0,{k:1400}),D0);a.equal(r.tipo,'pasti');a(!r.kcal)});
+t('controllo: senza pasti non taglia',()=>{const s=mk(85,0);s.meals=[];a.equal(L.check(s,D0).tipo,'dati')});
+t('controllo: troppo veloce, +150',()=>{const r=L.check(mk(85,1.1/7),D0);a.equal(r.tipo,'veloce');a.equal(r.kcal,2550)});
+t('controllo: vita in calo, non taglia',()=>{const s=mk(85,0);s.measures=[{date:'2027-01-30',vita:92},{date:'2027-02-26',vita:90}];a.equal(L.check(s,D0).tipo,'bene')});
+t('controllo: mai sotto il minimo',()=>{const s=mk(85,0);s.targets[0].kcal=1900;s.meals.forEach(m=>m.kcal=600);const r=L.check(s,D0);a.equal(r.tipo,'limite');a(!r.kcal)});
+t('controllo: target appena cambiato, aspetta',()=>{const s=mk(85,0);s.targets.push({date:'2027-02-20',kcal:2250,protein_g:140});a.equal(L.check(s,D0).tipo,'attesa')});
+t('controllo: obiettivo raggiunto',()=>{const s=mk(81,.3/7);a.equal(L.check(s,D0).tipo,'arrivo')})}
